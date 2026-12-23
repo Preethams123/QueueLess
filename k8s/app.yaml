@@ -16,7 +16,7 @@ spec:
         app: queueless-web
     spec:
       containers:
-        - name: queueless-web
+        - name: queueless
           image: DOCKER_IMAGE_PLACEHOLDER
 	  imagePullPolicy: Always
           ports:
