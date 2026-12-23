@@ -10,7 +10,7 @@ pipeline {
     parameters {
         string(
             name: 'DOCKER_HUB_REPO',
-            defaultValue: 'yourdockerhubuser/queueless',
+            defaultValue: 'preethams123/queueless',
             description: 'Docker Hub repository (username/image) where QueueLess images are pushed'
         )
     }
