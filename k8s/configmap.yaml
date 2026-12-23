@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: queueless-config
+  namespace: queueless
+data:
+  APP_ENV: "production"
+  AUTO_INIT_DB: "true"
+  POSTGRES_DB: "queueless"
+  POSTGRES_USER: "queueless"

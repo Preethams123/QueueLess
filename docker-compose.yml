@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: queueless-postgres
+    environment:
+      POSTGRES_DB: queueless
+      POSTGRES_USER: queueless
+      POSTGRES_PASSWORD: queueless_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U queueless -d queueless"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: .
+    container_name: queueless-web
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: development
+      SECRET_KEY: local-dev-secret-change-me
+      DATABASE_URL: postgresql://queueless:queueless_dev_password@postgres:5432/queueless
+      AUTO_INIT_DB: "true"
+      STAFF_PASSWORD: local-staff-password
+    ports:
+      - "5000:5000"
+
+volumes:
+  postgres_data:

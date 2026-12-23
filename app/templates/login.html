@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% if mode == 'register' %}Create staff account{% else %}Staff login{% endif %} — QueueLess</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+  />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
+</head>
+<body class="auth-body">
+  <main class="auth-shell">
+    <section class="panel auth-card" aria-labelledby="login-heading">
+      <div class="auth-brand">
+        <span class="brand-mark" aria-hidden="true">+</span>
+        <div>
+          <h1 id="login-heading" class="panel-title">
+            {% if mode == 'register' %}Create staff account{% else %}Staff login{% endif %}
+          </h1>
+          <p class="panel-lead">
+            {% if mode == 'register' %}
+            Register a Doctor, Nurse, or Reception account
+            {% else %}
+            Sign in to manage outpatient queues
+            {% endif %}
+          </p>
+        </div>
+      </div>
+
+      <nav class="auth-tabs" aria-label="Authentication mode">
+        <a
+          class="auth-tab {% if mode != 'register' %}is-active{% endif %}"
+          href="{{ url_for('queueless.staff_login') }}"
+        >Sign in</a>
+        <a
+          class="auth-tab {% if mode == 'register' %}is-active{% endif %}"
+          href="{{ url_for('queueless.staff_register') }}"
+        >Create account</a>
+      </nav>
+
+      {% if mode == 'register' %}
+      <form method="post" action="{{ url_for('queueless.staff_register') }}" class="form-stack">
+        <div class="field">
+          <span>Role</span>
+          <div class="role-grid" role="radiogroup" aria-label="Staff role">
+            {% for role_key, role_label in roles.items() %}
+            <label class="role-option">
+              <input
+                type="radio"
+                name="role"
+                value="{{ role_key }}"
+                data-default-counter="{{ default_counters[role_key] }}"
+                {% if form_data.get('role', 'doctor') == role_key %}checked{% endif %}
+              />
+              <span>{{ role_label }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+
+        <label class="field">
+          <span>Full name</span>
+          <input
+            type="text"
+            name="full_name"
+            placeholder="Dr. Arjun Mehta"
+            maxlength="80"
+            value="{{ form_data.get('full_name', '') }}"
+            required
+            autofocus
+          />
+        </label>
+
+        <label class="field">
+          <span>Username</span>
+          <input
+            type="text"
+            name="username"
+            class="mono"
+            placeholder="arjun.mehta"
+            maxlength="40"
+            value="{{ form_data.get('username', '') }}"
+            autocomplete="username"
+            required
+          />
+        </label>
+
+        <label class="field">
+          <span>Room or counter (optional)</span>
+          <input
+            type="text"
+            id="register-counter"
+            name="default_counter"
+            placeholder="Consultation 1"
+            maxlength="40"
+            value="{{ form_data.get('default_counter', '') }}"
+          />
+        </label>
+
+        <label class="field">
+          <span>Work email (optional)</span>
+          <input
+            type="email"
+            name="email"
+            placeholder="arjun@clinic.org"
+            maxlength="120"
+            value="{{ form_data.get('email', '') }}"
+            autocomplete="email"
+          />
+        </label>
+
+        <label class="field">
+          <span>Department (optional)</span>
+          <input
+            type="text"
+            name="department"
+            placeholder="General Medicine"
+            maxlength="60"
+            value="{{ form_data.get('department', '') }}"
+          />
+        </label>
+
+        <label class="field">
+          <span>Password</span>
+          <input
+            type="password"
+            name="password"
+            minlength="6"
+            maxlength="128"
+            autocomplete="new-password"
+            required
+          />
+        </label>
+
+        <label class="field">
+          <span>Confirm password</span>
+          <input
+            type="password"
+            name="confirm_password"
+            minlength="6"
+            maxlength="128"
+            autocomplete="new-password"
+            required
+          />
+        </label>
+
+        {% if requires_reg_code %}
+        <label class="field">
+          <span>Registration code</span>
+          <input type="password" name="registration_code" required />
+        </label>
+        {% endif %}
+
+        <button type="submit" class="btn btn-primary btn-block">Create account</button>
+      </form>
+      {% else %}
+      <form method="post" action="{{ url_for('queueless.staff_login') }}" class="form-stack">
+        <label class="field">
+          <span>Username</span>
+          <input
+            type="text"
+            id="login-username"
+            name="username"
+            class="mono"
+            placeholder="Enter your username"
+            maxlength="40"
+            value="{{ form_data.get('username', '') }}"
+            autocomplete="username"
+            autofocus
+          />
+        </label>
+
+        <label class="field">
+          <span>Password</span>
+          <input
+            type="password"
+            id="login-password"
+            name="password"
+            autocomplete="current-password"
+            required
+          />
+        </label>
+
+        <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+      </form>
+      {% endif %}
+
+      {% if error %}
+      <div class="banner banner-error" role="alert">{{ error }}</div>
+      {% endif %}
+
+      <div class="auth-footer">
+        <a class="nav-link" href="{{ url_for('queueless.index') }}">Back to queue</a>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const registerCounter = document.getElementById("register-counter");
+    document.querySelectorAll('input[name="role"]').forEach((radio) => {
+      radio.addEventListener("change", () => {
+        if (registerCounter && radio.checked) {
+          registerCounter.placeholder = radio.dataset.defaultCounter || "Consultation 1";
+        }
+      });
+    });
+  </script>
+</body>
+</html>

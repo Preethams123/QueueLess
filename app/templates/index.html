@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QueueLess — Hospital Outpatient Queue</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+  />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
+</head>
+<body data-staff="{{ 'true' if staff else 'false' }}">
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="{{ url_for('queueless.index') }}">
+        <span class="brand-mark" aria-hidden="true">+</span>
+        <span class="brand-name">QueueLess</span>
+        <span class="brand-context">Outpatient clinic</span>
+      </a>
+
+      <div class="topbar-actions">
+        <div class="health-pill" id="health-pill" role="status" aria-live="polite">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="health-text">Checking status</span>
+        </div>
+
+        {% if staff %}
+        <span class="staff-badge">{{ staff_user.role_label }} · {{ staff_user.full_name }}</span>
+        <form method="post" action="{{ url_for('queueless.staff_logout') }}" class="inline-form">
+          <button type="submit" class="nav-link-btn">Log out</button>
+        </form>
+        {% else %}
+        <a class="nav-link" href="{{ url_for('queueless.staff_login') }}">Staff login</a>
+        <a class="nav-link" href="{{ url_for('queueless.staff_register') }}">Create account</a>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <main class="container workspace">
+    <aside class="rail" aria-label="Patient check-in and lookup">
+      <section class="panel" aria-labelledby="checkin-heading">
+        <h1 id="checkin-heading" class="panel-title">Join a Virtual Queue</h1>
+        <p class="panel-lead">Check in for consultation, triage, or billing</p>
+
+        <form id="join-form" class="form-stack">
+          <label class="field">
+            <span>Clinic department</span>
+            <select id="service-select" name="service_code" required>
+              {% if services %}
+                {% for svc in services %}
+                <option value="{{ svc.code }}" {% if loop.first %}selected{% endif %}>
+                  {{ svc.name }} ({{ svc.waiting_count }} waiting)
+                </option>
+                {% endfor %}
+              {% else %}
+              <option value="">Loading clinics…</option>
+              {% endif %}
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Patient name</span>
+            <input
+              type="text"
+              id="customer-name"
+              name="customer_name"
+              placeholder="Priya Sharma"
+              maxlength="120"
+              autocomplete="name"
+              required
+            />
+          </label>
+
+          <label class="field">
+            <span>Triage priority</span>
+            <select id="priority-select" name="priority">
+              <option value="routine" selected>Routine</option>
+              <option value="priority">Priority (Senior / Pediatric)</option>
+              <option value="urgent">Urgent</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Phone or email (optional)</span>
+            <input
+              type="text"
+              id="contact"
+              name="contact"
+              placeholder="+1 555-0142"
+              maxlength="60"
+              autocomplete="tel"
+            />
+          </label>
+
+          <label class="field">
+            <span>Symptoms or notes (optional)</span>
+            <input
+              type="text"
+              id="notes"
+              name="notes"
+              placeholder="Fever, follow-up, or lab review"
+              maxlength="255"
+            />
+          </label>
+
+          <button type="submit" class="btn btn-primary btn-block" id="join-btn">Get queue token</button>
+        </form>
+
+        <div id="issued-ticket" class="banner banner-info hidden" role="status" aria-live="polite"></div>
+        <div id="form-error" class="banner banner-error hidden" role="alert"></div>
+      </section>
+
+      <section id="my-ticket-card" class="ticket-stub hidden" aria-labelledby="my-ticket-heading" aria-live="polite">
+        <div class="stub-top">
+          <div>
+            <span class="muted-label" id="my-ticket-heading">Your active token</span>
+            <div class="stub-token mono" id="stub-token-number">—</div>
+          </div>
+          <span class="status-tag" id="stub-status-badge">Waiting</span>
+        </div>
+
+        <dl class="stub-details">
+          <div>
+            <dt>Department</dt>
+            <dd id="stub-service">—</dd>
+          </div>
+          <div>
+            <dt id="stub-position-label">Position</dt>
+            <dd class="mono" id="stub-position">—</dd>
+          </div>
+          <div>
+            <dt id="stub-wait-label">Est. wait</dt>
+            <dd class="mono" id="stub-wait">—</dd>
+          </div>
+        </dl>
+
+        <div class="stub-actions">
+          <button type="button" class="btn btn-danger-ghost btn-sm" id="leave-queue-btn">Leave queue</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="dismiss-stub-btn">Hide</button>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="lookup-heading">
+        <h2 id="lookup-heading" class="section-title">Track a token</h2>
+        <form id="lookup-form" class="inline-row">
+          <input
+            type="text"
+            id="lookup-input"
+            class="mono"
+            placeholder="A-001"
+            maxlength="20"
+            aria-label="Token number"
+          />
+          <button type="submit" class="btn btn-secondary">Check</button>
+        </form>
+        <div id="lookup-result" class="lookup-result hidden" role="status" aria-live="polite"></div>
+      </section>
+
+      {% if staff %}
+      <section class="panel" aria-labelledby="roster-heading">
+        <details>
+          <summary class="collapse-trigger" id="roster-heading">
+            <span>On-duty clinical team ({{ staff_roster|length }})</span>
+          </summary>
+          <ul class="simple-list" id="roster-list">
+            {% for member in staff_roster %}
+            <li class="simple-list-item">
+              <span>{{ member.full_name }} · {{ member.role_label }}</span>
+              <span class="mono muted-label">{{ member.default_counter }}</span>
+            </li>
+            {% endfor %}
+          </ul>
+        </details>
+
+        <details class="collapse-divider">
+          <summary class="collapse-trigger">Add clinic department</summary>
+          <form id="add-service-form" class="form-stack compact-top">
+            <label class="field">
+              <span>Code</span>
+              <input type="text" id="new-svc-code" class="mono" placeholder="PED" maxlength="10" required />
+            </label>
+            <label class="field">
+              <span>Prefix</span>
+              <input type="text" id="new-svc-prefix" class="mono" placeholder="P" maxlength="4" required />
+            </label>
+            <label class="field">
+              <span>Department name</span>
+              <input type="text" id="new-svc-name" placeholder="Pediatrics OPD" maxlength="100" required />
+            </label>
+            <label class="field">
+              <span>Avg consult (min)</span>
+              <input type="number" id="new-svc-avg" value="10" min="1" max="240" required />
+            </label>
+            <button type="submit" class="btn btn-secondary btn-sm">Save department</button>
+            <div id="service-form-msg" class="muted-label hidden" role="status"></div>
+          </form>
+        </details>
+      </section>
+      {% endif %}
+    </aside>
+
+    <div class="board-column">
+      <section class="metrics-strip" aria-label="Clinic metrics">
+        <div class="metric-cell">
+          <span class="metric-label">Waiting</span>
+          <strong class="metric-value mono" id="stat-waiting">0</strong>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">In consultation</span>
+          <strong class="metric-value mono" id="stat-serving">0</strong>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">Completed today</span>
+          <strong class="metric-value mono" id="stat-completed">0</strong>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="board-heading">
+        <div class="panel-header">
+          <div>
+            <h2 id="board-heading" class="panel-title">
+              {% if staff %}Outpatient queue &amp; rooms{% else %}Live clinic board{% endif %}
+            </h2>
+            <p class="panel-lead">Refreshes every 5 seconds</p>
+          </div>
+
+          <div class="inline-row">
+            <select id="filter-service" aria-label="Filter queue by clinic department">
+              <option value="">All desks</option>
+              {% for svc in services %}
+              <option value="{{ svc.code }}">{{ svc.name }}</option>
+              {% endfor %}
+            </select>
+            <button type="button" class="btn btn-secondary" id="refresh-btn">Refresh</button>
+          </div>
+        </div>
+
+        {% if staff %}
+        <div class="counter-bar">
+          <label class="counter-field">
+            <span>Room</span>
+            <input
+              type="text"
+              id="counter-label"
+              value="{{ staff_user.default_counter or 'Consultation 1' }}"
+              maxlength="40"
+              aria-label="Room or station name"
+            />
+          </label>
+          <button type="button" class="btn btn-ink" id="call-next-btn">Call next patient</button>
+        </div>
+        {% endif %}
+
+        <div id="staff-message" class="banner banner-info hidden" role="status" aria-live="polite"></div>
+
+        <div class="board-stack">
+          <section aria-labelledby="serving-heading">
+            <div class="section-header">
+              <h3 id="serving-heading" class="section-title">Now serving</h3>
+              <span class="muted-label mono" id="serving-count-label">0 active</span>
+            </div>
+            <ul id="serving-list" class="serving-grid"></ul>
+          </section>
+
+          <section aria-labelledby="waiting-heading">
+            <div class="section-header">
+              <h3 id="waiting-heading" class="section-title">Waiting room</h3>
+              <span class="muted-label mono" id="waiting-count-label">0 waiting</span>
+            </div>
+            <ul id="waiting-list" class="ledger-list"></ul>
+          </section>
+        </div>
+      </section>
+
+      {% if staff %}
+      <section class="panel" id="history-section" aria-labelledby="history-heading">
+        <div class="panel-header">
+          <div>
+            <h2 id="history-heading" class="panel-title">Patient history</h2>
+            <p class="panel-lead" id="history-summary-line">Completed and cancelled visits</p>
+          </div>
+          <div class="inline-row">
+            <span class="muted-label mono" id="history-count-label">0 visits</span>
+            <button type="button" class="btn btn-ghost btn-sm hidden" id="clear-history-btn">Clear closed</button>
+          </div>
+        </div>
+
+        <div class="history-toolbar">
+          <input
+            type="search"
+            id="history-search"
+            placeholder="Search patient, token, or clinician"
+            aria-label="Search patient history"
+          />
+          <select id="history-status" aria-label="Filter patient history by outcome">
+            <option value="all">All outcomes</option>
+            <option value="completed">Completed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+          <select id="history-scope" aria-label="Filter patient history date range">
+            <option value="today">Today</option>
+            <option value="all">All dates</option>
+          </select>
+        </div>
+
+        <ul id="history-list" class="ledger-list"></ul>
+      </section>
+      {% endif %}
+    </div>
+  </main>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
