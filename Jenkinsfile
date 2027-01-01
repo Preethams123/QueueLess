@@ -87,34 +87,53 @@ pipeline {
             }
         }
 
-        stage('Deploy') {
-            steps {
-                withCredentials([file(
-                    credentialsId: 'kubeconfig',
-                    variable: 'KUBECONFIG'
-                )]) {
-                    sh '''
-                        set -e
-                        kubectl apply -f k8s/namespace.yaml
-                        kubectl apply -f k8s/configmap.yaml
 
-                        # The secret is created by hand once (see README). Never deploy template passwords.
-                        if ! kubectl get secret queueless-secret -n "${K8S_NAMESPACE}" >/dev/null; then
-                            echo "Could not read queueless-secret. Create it first (README, step 3)."
-                            exit 1
-                        fi
+stage('Deploy') {
+    steps {
+        withCredentials([file(
+            credentialsId: 'kubeconfig',
+            variable: 'KUBECONFIG'
+        )]) {
+            sh '''
+                set -e
 
-                        kubectl apply -f k8s/postgres.yaml
-                        kubectl rollout status deployment/postgres -n "${K8S_NAMESPACE}" --timeout=180s
+                echo "========== Kubernetes Diagnostics =========="
 
-                        sed "s|DOCKER_IMAGE_PLACEHOLDER|${IMAGE_NAME}:${IMAGE_TAG}|g" k8s/app.yaml \
-                            | kubectl apply -f -
+                echo "Current context:"
+                kubectl config current-context
 
-                        kubectl rollout status deployment/queueless-web -n "${K8S_NAMESPACE}" --timeout=180s
-                    '''
-                }
-            }
+                echo "Kubernetes API server:"
+                kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}'
+                echo ""
+
+                echo "Testing Kubernetes API:"
+                kubectl get --raw=/version
+
+                echo "========== Deploying QueueLess =========="
+
+                kubectl apply -f k8s/namespace.yaml
+                kubectl apply -f k8s/configmap.yaml
+
+                if ! kubectl get secret queueless-secret -n "${K8S_NAMESPACE}" >/dev/null; then
+                    echo "Could not read queueless-secret. Create it first (README, step 3)."
+                    exit 1
+                fi
+
+                kubectl apply -f k8s/postgres.yaml
+
+                kubectl rollout status deployment/postgres \
+                    -n "${K8S_NAMESPACE}" --timeout=180s
+
+                sed "s|DOCKER_IMAGE_PLACEHOLDER|${IMAGE_NAME}:${IMAGE_TAG}|g" k8s/app.yaml \
+                    | kubectl apply -f -
+
+                kubectl rollout status deployment/queueless-web \
+                    -n "${K8S_NAMESPACE}" --timeout=180s
+            '''
         }
+    }
+}
+
 
         stage('Verify') {
             steps {
