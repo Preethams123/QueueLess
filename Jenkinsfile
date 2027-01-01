@@ -7,6 +7,10 @@ pipeline {
         disableConcurrentBuilds()
     }
 
+    triggers {
+        pollSCM('* * * * *')
+    }
+
     parameters {
         string(
             name: 'DOCKER_HUB_REPO',
