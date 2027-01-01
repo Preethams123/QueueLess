@@ -105,7 +105,9 @@ stage('Deploy') {
                 echo "Kubernetes API server:"
                 kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}'
                 echo ""
-
+		echo "TLS server name:"
+                kubectl config view --minify -o jsonpath='{.clusters[0].cluster.tls-server-name}'
+                echo ""
                 echo "Testing Kubernetes API:"
                 kubectl get --raw=/version
 
