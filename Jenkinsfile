@@ -91,8 +91,8 @@ pipeline {
 stage('Deploy') {
     steps {
         withCredentials([file(
-            credentialsId: 'kubeconfig',
-            variable: 'KUBECONFIG'
+        credentialsId: 'kubeconfig',
+        variable: 'KUBECONFIG'
         )]) {
             sh '''
                 set -e
