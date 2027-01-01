@@ -7,3 +7,5 @@ reports/
 .env
 *.log
 instance/
+
+jenkins-kubeconfig.yaml
